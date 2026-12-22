@@ -122,9 +122,6 @@ static void drop(struct client *client) {
 		close(client->docker);
 	}
 	free(client->answer);
-	client->fd = -1;
-	client->docker = -1;
-	client->answer = NULL;
 	client->stage = FREE;
 	if (--active) return;
 	start = ((uintptr_t)buffers + page - 1) & ~(page - 1);
@@ -306,13 +303,8 @@ static void accept_clients(int listener, struct client *clients) {
 		if (client->stage != FREE) continue;
 		fd = accept4(listener, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
 		if (fd < 0) return;
-		client->stage = REQUEST;
-		client->fd = fd;
-		client->buffer = buffers[i];
+		*client = (struct client){ .stage = REQUEST, .fd = fd, .docker = -1, .since = seconds(), .buffer = buffers[i] };
 		active++;
-		client->since = seconds();
-		client->used = 0;
-		client->sent = 0;
 	}
 }
 
@@ -391,10 +383,6 @@ int main(int argc, char **argv) {
 		sigaddset(&blocked, signals[i]);
 	}
 	sigprocmask(SIG_BLOCK, &blocked, &unblocked);
-	for (i = 0; i < MAX_CLIENTS; i++) {
-		clients[i].fd = -1;
-		clients[i].docker = -1;
-	}
 	while (running) {
 		if (!grouped) {
 			grouped = set_group();
@@ -402,7 +390,7 @@ int main(int argc, char **argv) {
 		for (i = 0; i < MAX_CLIENTS; i++) {
 			client = &clients[i];
 			pending = (client->stage == RELAY || client->stage == FLUSH) && client->sent < client->used;
-			fds[1 + 2 * i].fd = client->fd;
+			fds[1 + 2 * i].fd = client->stage == FREE ? -1 : client->fd;
 			fds[1 + 2 * i].events = (short)((client->stage == REQUEST ? POLLIN : 0) | (pending ? POLLOUT : 0));
 			fds[2 + 2 * i].fd = (client->stage == RELAY && !pending) || client->stage == COLLECT ? client->docker : -1;
 			fds[2 + 2 * i].events = POLLIN;
