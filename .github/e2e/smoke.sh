@@ -40,6 +40,9 @@ expect "denies an encoded dot-dot segment" '[ "$(code /images/%2e%2e/json)" = 40
 LOST=$!
 expect "answers 502 when Docker cannot be reached" 'wait_for "[ -S \"$WORK/run/lost.sock\" ]" && [ "$(code /version GET "$WORK/run/lost.sock")" = 502 ]'
 expect "logs that Docker cannot be reached" 'grep -q "cannot reach Docker at " "$WORK/lost.log"'
+GROUP=$(stat -c %g /var/run/docker.sock)
+touch "$WORK/none.sock" && chgrp "$GROUP" "$WORK/none.sock"
+expect "takes the group of a Docker socket that appears later" 'wait_for "[ -n \"\$(find $WORK/run/lost.sock -group $GROUP)\" ]"'
 for pid in "$PID" "$LOST"; do kill -TERM "$pid"; done
 timeout 15 tail --pid="$PID" -f /dev/null && wait "$PID"
 STATUS=$?

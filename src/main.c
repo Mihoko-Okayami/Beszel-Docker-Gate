@@ -83,11 +83,13 @@ static void identify(int fd, char *who, size_t size) {
 	}
 }
 
-static void set_group(void) {
+static int set_group(void) {
 	struct stat docker;
-	if (stat(docker_address.sun_path, &docker) == 0 && lchown(listen_path, (uid_t)-1, docker.st_gid) < 0) {
+	if (stat(docker_address.sun_path, &docker) < 0) return 0;
+	if (lchown(listen_path, (uid_t)-1, docker.st_gid) < 0) {
 		note("%s: %s", listen_path, strerror(errno));
 	}
+	return 1;
 }
 
 static int open_docker(void) {
@@ -344,10 +346,7 @@ static int open_listener(void) {
 		if (fd < 0) return -1;
 	}
 	umask(0117);
-	if (bind(fd, (struct sockaddr *)&address, sizeof(address)) == 0 && listen(fd, SOMAXCONN) == 0) {
-		set_group();
-		return fd;
-	}
+	if (bind(fd, (struct sockaddr *)&address, sizeof(address)) == 0 && listen(fd, SOMAXCONN) == 0) return fd;
 	error = errno;
 	close(fd);
 	errno = error;
@@ -362,7 +361,7 @@ int main(int argc, char **argv) {
 	const char *docker_path = argc > 2 ? argv[2] : DOCKER_PATH;
 	struct timespec second = { .tv_sec = 1 };
 	struct client *client;
-	int listener, pending;
+	int listener, pending, grouped = 0;
 	unsigned int i;
 	sigset_t blocked, unblocked;
 	time_t now;
@@ -397,6 +396,9 @@ int main(int argc, char **argv) {
 		clients[i].docker = -1;
 	}
 	while (running) {
+		if (!grouped) {
+			grouped = set_group();
+		}
 		for (i = 0; i < MAX_CLIENTS; i++) {
 			client = &clients[i];
 			pending = (client->stage == RELAY || client->stage == FLUSH) && client->sent < client->used;
@@ -407,7 +409,7 @@ int main(int argc, char **argv) {
 		}
 		fds[0].fd = active < MAX_CLIENTS ? listener : -1;
 		fds[0].events = POLLIN;
-		if (ppoll(fds, 1 + 2 * MAX_CLIENTS, active ? &second : NULL, &unblocked) < 0) continue;
+		if (ppoll(fds, 1 + 2 * MAX_CLIENTS, active || !grouped ? &second : NULL, &unblocked) < 0) continue;
 		if (fds[0].revents) {
 			accept_clients(listener, clients);
 		}
