@@ -1,7 +1,6 @@
 #define _GNU_SOURCE
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -145,8 +144,8 @@ int status_of(const char *answer, size_t length) {
 }
 
 const char *filter(struct client *client) {
-	char head[128], *body = memmem(client->answer, client->used, "\r\n\r\n", 4), *line, *next, *grown;
-	size_t length, offset, content = 0;
+	char head[128], *body = memmem(client->answer, client->used, "\r\n\r\n", 4), *line, *next;
+	size_t length, content = 0;
 	int chunked = 0, sized = 0, n;
 	if (!body) return "unreadable answer";
 	*body = '\0';
@@ -170,16 +169,10 @@ const char *filter(struct client *client) {
 	}
 	if (!strip_secrets(body, &length)) return "unreadable answer";
 	n = snprintf(head, sizeof(head), "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n", length);
-	if (n < 0 || (size_t)n >= sizeof(head)) return "unreadable answer";
-	offset = (size_t)(body - client->answer);
-	if ((size_t)n + length > client->size) {
-		grown = realloc(client->answer, (size_t)n + length);
-		if (!grown) return "out of memory";
-		client->answer = grown;
-		client->size = (size_t)n + length;
-	}
-	memmove(client->answer + n, client->answer + offset, length);
-	memcpy(client->answer, head, (size_t)n);
-	client->used = (size_t)n + length;
+	if (body - client->answer < n) return "unreadable answer";
+	body -= n;
+	memcpy(body, head, (size_t)n);
+	client->sent = (size_t)(body - client->answer);
+	client->used = client->sent + (size_t)n + length;
 	return NULL;
 }
