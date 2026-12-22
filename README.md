@@ -56,11 +56,12 @@ ExecStart=/usr/local/sbin/beszel-docker-gate /run/beszel-docker-gate/docker.sock
 
 ## What gets through
 
-Only the seven `GET` requests the Beszel agent sends, with exactly the query strings it uses:
+Only the eight `GET` requests the Beszel agent sends, with exactly the query strings it uses:
 
 | Request | Used by Beszel for |
 |---|---|
 | `/containers/json` | container list |
+| `/containers/json?all=1` | container list with the stopped ones (`DOCKER_STOPPED_CONTAINERS=true`) |
 | `/containers/{id}/stats?stream=0&one-shot=1` | CPU, memory and network usage |
 | `/containers/{id}/json` | container details, Podman health |
 | `/containers/{id}/logs?stderr=1&stdout=1&tail={n}&timestamps=1` | log viewer |
@@ -85,7 +86,7 @@ Only changes are logged: denied requests, with the container that sent them, ans
 
 ## How it works
 
-`beszel-docker-gate` listens on `/run/beszel-docker-gate/docker.sock` and reads one request per connection. When the request is one of the seven above, it connects to the engine's socket (`/var/run/docker.sock` by default), sends a new request made of the method, the path and the `User-Agent` only, with `Connection: close`, and copies Docker's answer back. Nothing else the client sends ever reaches Docker: no other header, no body, no second request.
+`beszel-docker-gate` listens on `/run/beszel-docker-gate/docker.sock` and reads one request per connection. When the request is one of the eight above, it connects to the engine's socket (`/var/run/docker.sock` by default), sends a new request made of the method, the path and the `User-Agent` only, with `Connection: close`, and copies Docker's answer back. Nothing else the client sends ever reaches Docker: no other header, no body, no second request.
 
 Paths are read the way Docker reads them, `%2F` included, and must match the table exactly. A path with an empty, `.` or `..` segment, or a character that no Docker name can contain, is denied.
 

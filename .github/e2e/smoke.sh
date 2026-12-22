@@ -14,17 +14,19 @@ bad() { echo "FAIL $1"; FAILED=$((FAILED + 1)); }
 expect() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 wait_for() { for _ in $(seq 100); do eval "$1" && return 0; sleep 0.1; done; return 1; }
 code() { curl -s --path-as-is -o "$WORK/body" -w '%{http_code}' --unix-socket "${3:-$SOCK}" -X "${2:-GET}" "http://localhost$1"; }
-trap '[ -z "$PID" ] || kill -KILL "$PID" 2>/dev/null; [ -z "$LOST" ] || kill -KILL "$LOST" 2>/dev/null; docker rm -f gate-smoke >/dev/null 2>&1' EXIT
+trap '[ -z "$PID" ] || kill -KILL "$PID" 2>/dev/null; [ -z "$LOST" ] || kill -KILL "$LOST" 2>/dev/null; docker rm -f gate-smoke gate-smoke-stopped >/dev/null 2>&1' EXIT
 
 timeout -k 5 10 "$BIN" --help 2>"$WORK/help.log"
 STATUS=$?
 expect "--help prints the usage and fails" '[ "$STATUS" = 1 ] && grep -q "usage: " "$WORK/help.log"'
 docker run -d --name gate-smoke -e SMOKE_SECRET=hunter2 -l smoke.pad="$(printf '%070000d' 0)" -l smoke.pad2="$(printf '%070000d' 0)" alpine:latest sleep 120 >/dev/null
+docker create --name gate-smoke-stopped alpine:latest >/dev/null
 "$BIN" "$SOCK" /var/run/docker.sock 2>"$LOG" &
 PID=$!
 expect "listens on the given socket with mode 0660" 'wait_for "[ -S \"$SOCK\" ]" && [ "$(stat -c %a "$SOCK")" = 660 ]'
 expect "passes /version through" '[ "$(code /version)" = 200 ] && grep -q ApiVersion "$WORK/body"'
 expect "passes the container list through" '[ "$(code /containers/json)" = 200 ] && jq -e "any(.[]; .Labels[\"smoke.pad\"] + .Labels[\"smoke.pad2\"] | length == 140000)" "$WORK/body" >/dev/null'
+expect "passes the list with stopped containers through" '[ "$(code "/containers/json?all=1")" = 200 ] && jq -e "any(.[]; .Names == [\"/gate-smoke-stopped\"])" "$WORK/body" >/dev/null'
 expect "passes one-shot stats through" '[ "$(code "/containers/gate-smoke/stats?stream=0&one-shot=1")" = 200 ]'
 expect "passes the log tail through" '[ "$(code "/containers/gate-smoke/logs?stderr=1&stdout=1&tail=10&timestamps=1")" = 200 ]'
 expect "removes Env and LogConfig from container details" '[ "$(code /containers/gate-smoke/json)" = 200 ] && jq -e ".State and (.Config.Labels[\"smoke.pad\"] + .Config.Labels[\"smoke.pad2\"] | length == 140000) and (.HostConfig | has(\"LogConfig\") | not) and (.Config | has(\"Env\") | not)" "$WORK/body" >/dev/null && ! grep -q hunter2 "$WORK/body"'
@@ -33,7 +35,7 @@ expect "removes Env from image details" '[ "$(code /images/docker.io%2Flibrary%2
 expect "passes a Docker error through unfiltered" '[ "$(code /containers/gate-smoke-missing/json)" = 404 ] && grep -q "No such container" "$WORK/body"'
 expect "denies a method other than GET" '[ "$(code /info POST)" = 403 ]'
 expect "logs the denied request" 'grep -q "denied POST /info from " "$LOG"'
-expect "denies a query string it does not know" '[ "$(code "/containers/json?all=1")" = 403 ]'
+expect "denies a query string it does not know" '[ "$(code "/containers/json?size=1")" = 403 ]'
 expect "denies a streaming stats request" '[ "$(code "/containers/gate-smoke/stats?stream=1&one-shot=1")" = 403 ]'
 expect "denies an encoded dot-dot segment" '[ "$(code /images/%2e%2e/json)" = 403 ]'
 "$BIN" "$WORK/run/lost.sock" "$WORK/none.sock" 2>"$WORK/lost.log" &

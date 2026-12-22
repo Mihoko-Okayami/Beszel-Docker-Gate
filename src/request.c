@@ -14,6 +14,7 @@ struct rule {
 
 static const struct rule rules[] = {
 	{ "containers/json", "", 0 },
+	{ "containers/json", "all=1", 0 },
 	{ "containers/*/json", "", 1 },
 	{ "containers/*/stats", "stream=0&one-shot=1", 0 },
 	{ "containers/*/logs", "stderr=1&stdout=1&tail=#&timestamps=1", 0 },
