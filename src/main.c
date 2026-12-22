@@ -286,8 +286,6 @@ static void relay(struct client *client, short from_client, short from_docker) {
 	}
 	if (client->sent == client->used && client->stage == FLUSH) {
 		drop(client);
-	} else if (client->sent == client->used) {
-		client->used = client->sent = 0;
 	}
 }
 
