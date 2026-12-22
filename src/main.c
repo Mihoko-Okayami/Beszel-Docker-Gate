@@ -132,11 +132,7 @@ static void drop(struct client *client) {
 static void reply(struct client *client, int code) {
 	const char *status = code == 400 ? "400 Bad Request" : code == 403 ? "403 Forbidden" : "502 Bad Gateway";
 	const char *message = code == 400 ? "bad request" : code == 403 ? "denied by beszel-docker-gate" : "beszel-docker-gate cannot answer";
-	char response[256];
-	int length = snprintf(response, sizeof(response), "HTTP/1.1 %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n{\"message\":\"%s\"}\n", status, strlen(message) + 15, message);
-	if (length > 0 && (size_t)length < sizeof(response)) {
-		send(client->fd, response, (size_t)length, MSG_NOSIGNAL);
-	}
+	dprintf(client->fd, "HTTP/1.1 %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n{\"message\":\"%s\"}\n", status, strlen(message) + 15, message);
 	drop(client);
 }
 
