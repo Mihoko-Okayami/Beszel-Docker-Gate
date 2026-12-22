@@ -410,12 +410,6 @@ int main(int argc, char **argv) {
 			}
 		}
 	}
-	for (i = 0; i < MAX_CLIENTS; i++) {
-		if (clients[i].stage != FREE) {
-			drop(&clients[i]);
-		}
-	}
-	close(listener);
 	unlink(listen_path);
 	return 0;
 }
